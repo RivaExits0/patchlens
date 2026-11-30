@@ -25,7 +25,7 @@ pub const MAX_PAGE_SIZE: usize = 500;
 impl Default for DiffConfig {
     fn default() -> Self {
         Self {
-            min_score: 0.75,
+            min_score: 0.6,
             limit: 100,
             offset: 0,
         }
@@ -51,7 +51,7 @@ impl DiffConfig {
     /// Rapor üretimi gibi "tam liste" gerektiren işlemler bunu kullanır.
     pub fn unpaginated() -> Self {
         Self {
-            min_score: 0.75,
+            min_score: 0.6,
             limit: usize::MAX,
             offset: 0,
         }
@@ -152,6 +152,15 @@ pub fn diff_binaries(old: &Binary, new: &Binary, config: DiffConfig) -> DiffResu
     let mut old_matched = vec![false; old_functions.len()];
     let mut new_matched = vec![false; new_functions.len()];
     let mut matches: Vec<FunctionMatch> = Vec::new();
+
+    // Aşama 0: isim eşleşmesi (debug sembolleri varsa en güvenilir yöntem).
+    name_phase(
+        old_functions,
+        new_functions,
+        &mut old_matched,
+        &mut new_matched,
+        &mut matches,
+    );
 
     // Aşama 1: birebir aynı baytlar.
     exact_phase(
@@ -266,6 +275,60 @@ pub fn diff_binaries(old: &Binary, new: &Binary, config: DiffConfig) -> DiffResu
 
     result.apply_pagination(config.offset, config.limit);
     result
+}
+
+/// Aşama 0: isim eşleşmesi (debug sembolleri mevcutsa).
+fn name_phase(
+    old_functions: &[FunctionInfo],
+    new_functions: &[FunctionInfo],
+    old_matched: &mut [bool],
+    new_matched: &mut [bool],
+    matches: &mut Vec<FunctionMatch>,
+) {
+    let mut old_by_name: HashMap<String, Vec<usize>> = HashMap::new();
+    for (idx, func) in old_functions.iter().enumerate() {
+        if let Some(name) = &func.name {
+            old_by_name.entry(name.clone()).or_default().push(idx);
+        }
+    }
+
+    for (new_idx, new_func) in new_functions.iter().enumerate() {
+        if new_matched[new_idx] {
+            continue;
+        }
+        let Some(name) = &new_func.name else {
+            continue;
+        };
+        let Some(candidates) = old_by_name.get(name) else {
+            continue;
+        };
+        for &old_idx in candidates {
+            if old_matched[old_idx] {
+                continue;
+            }
+            old_matched[old_idx] = true;
+            new_matched[new_idx] = true;
+            let identical = old_functions[old_idx].bytes == new_func.bytes;
+            let kind = if identical {
+                MatchKind::Exact
+            } else {
+                MatchKind::Normalized
+            };
+            let score = if identical { 1.0 } else { 0.98 };
+            matches.push(FunctionMatch {
+                old: Some(old_functions[old_idx].clone()),
+                new: Some(new_func.clone()),
+                kind,
+                score,
+                changed_blocks: if identical {
+                    0
+                } else {
+                    estimate_changed_blocks(&old_functions[old_idx], new_func)
+                },
+            });
+            break;
+        }
+    }
 }
 
 /// Aşama 1: birebir aynı baytlar.
@@ -509,7 +572,16 @@ fn fuzzy_phase(
                 if new_matched[new_idx] {
                     continue;
                 }
-                let score = fuzzy_similarity(old_func, &new_functions[new_idx]);
+                // Size-based candidate filter: skip obviously different sizes.
+                let new_func = &new_functions[new_idx];
+                if old_func.size > 0 && new_func.size > 0 {
+                    let ratio = old_func.size.min(new_func.size) as f64
+                        / old_func.size.max(new_func.size) as f64;
+                    if ratio < 0.5 {
+                        continue;
+                    }
+                }
+                let score = fuzzy_similarity(old_func, new_func);
                 if score >= min_score && best.map(|(_, b)| score > b).unwrap_or(true) {
                     best = Some((new_idx, score));
                 }
@@ -572,23 +644,10 @@ fn jaccard<T: std::hash::Hash + Eq>(a: &HashSet<T>, b: &HashSet<T>) -> f64 {
 
 /// Bulanık benzerlik skoru.
 fn fuzzy_similarity(old: &FunctionInfo, new: &FunctionInfo) -> f64 {
-    let max_len = old.bytes.len().max(new.bytes.len());
-    let byte_score = if max_len == 0 {
-        0.0
+    let hash_score = if old.opcode_hash == new.opcode_hash {
+        1.0
     } else {
-        let common = old
-            .bytes
-            .iter()
-            .zip(new.bytes.iter())
-            .take(256)
-            .filter(|(a, b)| a == b)
-            .count();
-        let compared = old.bytes.len().min(new.bytes.len()).min(256);
-        if compared == 0 {
-            0.0
-        } else {
-            common as f64 / compared as f64
-        }
+        0.0
     };
 
     let size_score = if old.size == 0 || new.size == 0 {
@@ -603,13 +662,41 @@ fn fuzzy_similarity(old: &FunctionInfo, new: &FunctionInfo) -> f64 {
         old.block_count.min(new.block_count) as f64 / old.block_count.max(new.block_count) as f64
     };
 
-    let hash_score = if old.opcode_hash == new.opcode_hash {
-        1.0
-    } else {
+    let max_len = old.bytes.len().max(new.bytes.len());
+    let byte_score = if max_len == 0 {
         0.0
+    } else {
+        let compared = old.bytes.len().min(new.bytes.len()).min(256);
+        if compared == 0 {
+            0.0
+        } else {
+            let common = old
+                .bytes
+                .iter()
+                .zip(new.bytes.iter())
+                .take(256)
+                .filter(|(a, b)| a == b)
+                .count();
+            common as f64 / compared as f64
+        }
     };
 
-    0.4 * byte_score + 0.2 * size_score + 0.1 * block_score + 0.3 * hash_score
+    let old_strings: HashSet<u64> = old.string_refs.iter().copied().collect();
+    let new_strings: HashSet<u64> = new.string_refs.iter().copied().collect();
+    let str_score = jaccard(&old_strings, &new_strings);
+
+    let old_imports: HashSet<&str> = old.import_calls.iter().map(|s| s.as_str()).collect();
+    let new_imports: HashSet<&str> = new.import_calls.iter().map(|s| s.as_str()).collect();
+    let imp_score = jaccard(&old_imports, &new_imports);
+
+    // Opcode hash is the strongest signal; size/block/string/import provide
+    // supporting evidence. Byte-level similarity is a weak tie-breaker.
+    0.40 * hash_score
+        + 0.15 * size_score
+        + 0.10 * block_score
+        + 0.10 * byte_score
+        + 0.15 * str_score
+        + 0.10 * imp_score
 }
 
 /// Değişen basic block sayısını tahmin eder.
