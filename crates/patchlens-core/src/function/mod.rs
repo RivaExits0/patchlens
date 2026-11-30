@@ -424,9 +424,11 @@ fn extract_function_at(
     let size = if let Some(end_rva) = start.end_rva {
         (end_rva.saturating_sub(start.rva)) as usize
     } else {
+        // Use the LAST ret, not the first: functions with early returns (e.g.
+        // `if (x) return;`) would otherwise be truncated prematurely.
         instructions
             .iter()
-            .find(|insn| insn.mnemonic == "ret")
+            .rfind(|insn| insn.mnemonic == "ret")
             .map(|insn| (insn.end_address() - va) as usize)
             .unwrap_or_else(|| instructions.iter().map(|i| i.size).sum())
     };

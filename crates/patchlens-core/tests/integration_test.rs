@@ -62,8 +62,16 @@ async fn diff_basic() {
     let diff = patchlens.diff(&old_bin, &new_bin, DiffConfig::default());
 
     assert!(!diff.modified.is_empty(), "değişen fonksiyon bulunamadı");
-    assert_eq!(diff.old_total, new_bin.functions().len());
-    assert_eq!(diff.unchanged.len() + diff.modified.len(), diff.old_total);
+    assert_eq!(diff.old_total, old_bin.functions().len());
+    assert_eq!(diff.new_total, new_bin.functions().len());
+    assert_eq!(
+        diff.unchanged.len() + diff.modified.len() + diff.removed.len(),
+        diff.old_total
+    );
+    assert_eq!(
+        diff.unchanged.len() + diff.modified.len() + diff.added.len(),
+        diff.new_total
+    );
 }
 
 #[tokio::test]
