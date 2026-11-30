@@ -30,13 +30,7 @@
 
 ### 1. Install
 
-#### From crates.io (when published)
-```bash
-cargo install patchlens
-cargo install patchlens-mcp   # MCP server for Claude Desktop
-```
-
-#### From GitHub
+#### From GitHub (source build)
 ```bash
 git clone https://github.com/RivaExits0/patchlens.git
 cd patchlens
@@ -47,6 +41,10 @@ cargo install --path crates/patchlens-cli
 # MCP server (stdio)
 cargo install --path crates/patchlens-mcp
 ```
+
+Pre-built binaries for each release are attached to the GitHub release
+page (Linux x86_64 and Windows x86_64). Download the archive for your
+platform, extract it, and run `chmod +x patchlens patchlens-mcp` on Linux.
 
 #### From source (development)
 ```bash

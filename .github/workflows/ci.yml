@@ -88,8 +88,9 @@ jobs:
         run: |
           mkdir -p release
           cp target/release/patchlens release/patchlens-linux-x64
-          # Windows cross-compilation would go here
-          
+          cp target/release/patchlens-mcp release/patchlens-mcp-linux-x64
+          chmod +x release/patchlens-linux-x64 release/patchlens-mcp-linux-x64
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
