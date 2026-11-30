@@ -19,9 +19,11 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             bin_suffix: ""
+            archive: tar.gz
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bin_suffix: ".exe"
+            archive: zip
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -41,14 +43,29 @@ jobs:
       - name: Package
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist
           cp target/${{ matrix.target }}/release/patchlens${{ matrix.bin_suffix }} dist/patchlens-${{ matrix.target }}${{ matrix.bin_suffix }}
           cp target/${{ matrix.target }}/release/patchlens-mcp${{ matrix.bin_suffix }} dist/patchlens-mcp-${{ matrix.target }}${{ matrix.bin_suffix }}
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+            chmod +x dist/patchlens-${{ matrix.target }} dist/patchlens-mcp-${{ matrix.target }}
+            tar -czf dist/patchlens-${{ matrix.target }}.tar.gz -C dist \
+              patchlens-${{ matrix.target }} patchlens-mcp-${{ matrix.target }}
+          else
+            cd dist
+            7z a patchlens-${{ matrix.target }}.zip \
+              patchlens-${{ matrix.target }}${{ matrix.bin_suffix }} \
+              patchlens-mcp-${{ matrix.target }}${{ matrix.bin_suffix }}
+          fi
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: patchlens-${{ matrix.target }}
-          path: dist/*
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/patchlens-${{ matrix.target }}${{ matrix.bin_suffix }}
+            dist/patchlens-mcp-${{ matrix.target }}${{ matrix.bin_suffix }}
 
   release:
     name: Publish GitHub Release
@@ -62,7 +79,7 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v1
         with:
-          files: artifacts/*
+          files: artifacts/**/*
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
