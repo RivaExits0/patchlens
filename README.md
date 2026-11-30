@@ -1,6 +1,7 @@
 # Patchlens
 
 [![CI](https://github.com/RivaExits0/patchlens/actions/workflows/ci.yml/badge.svg)](https://github.com/RivaExits0/patchlens/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/RivaExits0/patchlens?label=v0.1.1)](https://github.com/RivaExits0/patchlens/releases/tag/v0.1.1)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://www.rust-lang.org/)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-orange)](https://modelcontextprotocol.io/)
@@ -11,6 +12,13 @@
 > **Turkish / Türkçe:** Patchlens, iki PE64 (x64) binary build'ini statik olarak karşılaştırıp fonksiyon düzeyinde neyin değiştiğini söyler. Güven skorları, imza doğrulaması (`ok` / `moved` / `broken` / `ambiguous`) ve otomatik imza göçü (migration) sunar. CLI ve MCP sunucusu (5 stdio aracı) içerir; Claude Desktop veya herhangi bir MCP istemcisiyle kullanılabilir.
 
 ---
+
+## ✨ What's New in v0.1.1
+
+- 📦 **Release packaging fixed**: both CLI and MCP binaries, executable permissions
+- 📊 **Real-world jq diff measurement** documented (1.6 → 1.7.1)
+- 🧹 **Unpublished crates.io claims** removed
+- 🧪 **21 tests** passing + fuzz target
 
 ## 🎯 What can it do?
 
