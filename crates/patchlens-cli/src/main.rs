@@ -235,11 +235,11 @@ async fn run() -> Result<u8> {
                 patchlens.check_signatures(&new_bin, &sig_set)
             };
 
-            if suggest {
-                let suggestions: Vec<Signature> = results
-                    .iter()
-                    .filter_map(|result| result.suggested_signature.clone())
-                    .collect();
+            // Suggestions are already embedded in each result as
+            // `suggested_signature`. Printing them separately would produce
+            // two JSON documents for `--format json` (and corrupt SARIF), so
+            // retain the extra suggestions section only for human text.
+            if let Some(suggestions) = standalone_suggestions(&results, suggest, format) {
                 if !suggestions.is_empty() {
                     println!("{}", serde_json::to_string_pretty(&suggestions)?);
                 }
@@ -432,4 +432,52 @@ fn format_text_sig_results(results: &[patchlens_core::SignatureCheckResult]) -> 
         }
     }
     out
+}
+
+/// Returns the legacy standalone suggestions section only for text output.
+fn standalone_suggestions(
+    results: &[patchlens_core::SignatureCheckResult],
+    suggest: bool,
+    format: OutputFormat,
+) -> Option<Vec<Signature>> {
+    if !suggest || format != OutputFormat::Text {
+        return None;
+    }
+    Some(
+        results
+            .iter()
+            .filter_map(|result| result.suggested_signature.clone())
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn result_with_suggestion() -> patchlens_core::SignatureCheckResult {
+        patchlens_core::SignatureCheckResult {
+            signature: Signature {
+                name: "old".to_string(),
+                ..Default::default()
+            },
+            status: SignatureStatus::Broken,
+            matches: Vec::new(),
+            suggested_signature: Some(Signature {
+                name: "new".to_string(),
+                ..Default::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn suggestions_are_not_emitted_as_a_second_json_document() {
+        let results = vec![result_with_suggestion()];
+        assert!(standalone_suggestions(&results, true, OutputFormat::Json).is_none());
+        assert!(standalone_suggestions(&results, true, OutputFormat::Sarif).is_none());
+        assert_eq!(
+            standalone_suggestions(&results, true, OutputFormat::Text).unwrap()[0].name,
+            "new"
+        );
+    }
 }
