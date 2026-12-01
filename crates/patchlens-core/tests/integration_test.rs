@@ -112,6 +112,27 @@ async fn signature_check() {
 }
 
 #[tokio::test]
+async fn all_wildcard_aob_pattern_is_scanned() {
+    let dir = fixtures();
+    let (old_path, _) = fixture_paths(dir.path());
+    let patchlens = Patchlens::new();
+    let binary = patchlens.analyze_binary(&old_path).await.unwrap();
+    let result = patchlens.check_signatures(
+        &binary,
+        &SignatureSet {
+            signatures: vec![Signature {
+                name: "any_two_bytes".to_string(),
+                kind: SignatureKind::Aob,
+                pattern: Some("?? ??".to_string()),
+                ..Default::default()
+            }],
+        },
+    );
+    assert_eq!(result[0].status, SignatureStatus::Ambiguous);
+    assert_eq!(result[0].matches.len(), binary.data().len() - 1);
+}
+
+#[tokio::test]
 async fn suggest_signatures() {
     let dir = fixtures();
     let (old_path, new_path) = fixture_paths(dir.path());

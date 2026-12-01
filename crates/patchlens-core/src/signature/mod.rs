@@ -208,17 +208,7 @@ impl SignatureEngine {
 
         let data = binary.data();
         let mut matches = Vec::new();
-
-        let Some(first) = needle.first_fixed_byte() else {
-            return matches;
-        };
-
-        let mut search_start = 0usize;
-        while search_start < data.len() {
-            let Some(found) = memchr(first, &data[search_start..]) else {
-                break;
-            };
-            let offset = search_start + found;
+        let mut check_offset = |offset: usize| {
             if needle.matches_at(data, offset) {
                 let va = binary.va_from_offset(offset);
                 let function = va.and_then(|va| {
@@ -237,7 +227,24 @@ impl SignatureEngine {
                     context: context_bytes(data, offset),
                 });
             }
-            search_start = offset + 1;
+        };
+        if let Some(first) = needle.first_fixed_byte() {
+            let mut search_start = 0usize;
+            while search_start < data.len() {
+                let Some(found) = memchr(first, &data[search_start..]) else {
+                    break;
+                };
+                let offset = search_start + found;
+                check_offset(offset);
+                search_start = offset + 1;
+            }
+        } else {
+            // A pattern made only of wildcards is valid and matches every
+            // window of the requested length. It cannot use the memchr
+            // fast path, so scan each possible starting offset explicitly.
+            for offset in 0..=data.len().saturating_sub(needle.bytes.len()) {
+                check_offset(offset);
+            }
         }
         matches
     }
