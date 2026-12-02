@@ -1,102 +1,95 @@
 # Patchlens
 
 [![CI](https://github.com/RivaExits0/patchlens/actions/workflows/ci.yml/badge.svg)](https://github.com/RivaExits0/patchlens/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/RivaExits0/patchlens?label=v0.1.1)](https://github.com/RivaExits0/patchlens/releases/tag/v0.1.1)
+[![Release](https://img.shields.io/github/v/release/RivaExits0/patchlens)](https://github.com/RivaExits0/patchlens/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://www.rust-lang.org/)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-orange)](https://modelcontextprotocol.io/)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)]()
 
-**Patchlens** is a static binary diff and signature analysis tool for reverse engineering. It compares two PE64 (x64) builds and tells you exactly what changed at the function level — with confidence scores, signature verification (`ok` / `moved` / `broken` / `ambiguous`), and automated signature migration. It ships both a **CLI** and an **MCP server** (5 tools over stdio) for use from Claude Desktop or any MCP client.
+**Patchlens** is a Rust CLI and Model Context Protocol (MCP) server for static, function-level comparison of x64 Windows PE binaries. Give it an older build and a newer build to identify unchanged, modified, added, and removed functions; verify AOB or export-name signatures; suggest replacements for broken AOB signatures; explain disassembly changes; and emit CI/modding reports.
 
-> **Turkish / Türkçe:** Patchlens, iki PE64 (x64) binary build'ini statik olarak karşılaştırıp fonksiyon düzeyinde neyin değiştiğini söyler. Güven skorları, imza doğrulaması (`ok` / `moved` / `broken` / `ambiguous`) ve otomatik imza göçü (migration) sunar. CLI ve MCP sunucusu (5 stdio aracı) içerir; Claude Desktop veya herhangi bir MCP istemcisiyle kullanılabilir.
+Patchlens never executes the analyzed binaries. The MCP server uses MCP over **stdio**: it reads JSON-RPC messages from stdin and writes protocol responses to stdout, while diagnostic logs go to stderr. It exposes five tools and is suitable for Claude Desktop, OpenCode, or another local MCP client.
 
----
+> **Turkish / Türkçe:** Patchlens, PE32+ (x64) binary build'lerini statik olarak fonksiyon düzeyinde karşılaştırır; AOB/export imzalarını doğrular, kırık imzalar için öneri üretir ve MCP üzerinden beş araç sunar. Binary'ler çalıştırılmaz.
 
-## ✨ What's New in v0.1.1
+## Features
 
-- 📦 **Release packaging fixed**: both CLI and MCP binaries, executable permissions
-- 📊 **Real-world jq diff measurement** documented (1.6 → 1.7.1)
-- 🧹 **Unpublished crates.io claims** removed
-- 🧪 **21 tests** passing + fuzz target
+- **Function-level diffing:** staged matching using exact fingerprints, string/import similarity, call-graph propagation, and fuzzy opcode similarity.
+- **Signature checking:** AOB byte patterns with `??` wildcards and exported-function-name signatures. Results are `ok`, `moved`, `broken`, or `ambiguous`.
+- **Signature suggestions:** compare the old and new build and generate a replacement signature for broken signatures when a match can be inferred.
+- **Change explanations:** inspect an individual function's instruction/disassembly changes with pagination.
+- **Reports and exports:** JSON, SARIF 2.1.0, C headers, and Cheat Engine `.CT` output.
+- **Read-only analysis:** files are opened read-only and memory-mapped; Patchlens does not modify or execute input binaries.
 
-## 🎯 What can it do?
+Patchlens accepts PE32+ / x64 files and intentionally rejects PE32 / x86 input. It can run on Linux, Windows, or macOS when built with Rust; the automated release workflow currently packages Linux x86_64 and Windows x86_64 artifacts.
 
-| Domain | Key Operations |
-|--------|----------------|
-| **Binary Diffing** | Function-level staged matching: exact hash → string/import similarity → call graph propagation → fuzzy opcode similarity |
-| **Signature Engine** | AOB (wildcard) and export-name signatures; status: `ok` / `moved` / `broken` / `ambiguous` |
-| **Auto Migration** | For broken signatures, finds the matching function in the new build and generates a resilient wildcard signature that survives recompilation |
-| **Change Explanation** | Line-by-line disassembly diff with pagination; structured JSON output for MCP/LLM consumption |
-| **CI Reports** | SARIF 2.1.0 (GitHub Actions), JSON, C header (`#define`), Cheat Engine `.CT` |
-| **MCP Server** | 5 tools via stdio: `diff_builds`, `check_signatures`, `explain_change`, `export_offsets`, `ci_report` |
-| **Safety** | Static analysis only — binaries are never executed; read-only file access via `mmap` |
+## Installation
 
----
+### Download a release
 
-## 🚀 Quick Start
+Download the archive for your platform from the [GitHub Releases page](https://github.com/RivaExits0/patchlens/releases). Release archives contain both `patchlens` and `patchlens-mcp`. On Linux, make the extracted files executable if necessary:
 
-### 1. Install
+```sh
+chmod +x patchlens patchlens-mcp
+```
 
-#### From GitHub (source build)
-```bash
+### Build and install from source
+
+Requirements: Rust **1.88 or newer** and Cargo. From the repository root:
+
+```sh
 git clone https://github.com/RivaExits0/patchlens.git
 cd patchlens
 
-# CLI
+# Install the CLI and the MCP server on Cargo's binary path.
 cargo install --path crates/patchlens-cli
-
-# MCP server (stdio)
 cargo install --path crates/patchlens-mcp
 ```
 
-Pre-built binaries for each release are attached to the GitHub release
-page (Linux x86_64 and Windows x86_64). Download the archive for your
-platform, extract it, and run `chmod +x patchlens patchlens-mcp` on Linux.
+For a workspace build without installing:
 
-#### From source (development)
-```bash
+```sh
 cargo build --workspace
-cargo test --workspace
-cargo run --bin make_fixtures   # generate synthetic PE64 test fixtures
 ```
 
-### 2. External Dependencies (Optional)
-| Tool | Purpose |
-|------|---------|
-| `clang`/`MSVC` | Only for building test fixtures |
+The binaries are named `patchlens` and `patchlens-mcp` (with `.exe` on Windows).
 
----
+## Quick start
 
-## 🔧 CLI Usage
+Generate the repository's synthetic PE64 fixtures:
 
-```bash
-# Diff two builds (text output)
-patchlens diff old.exe new.exe --format text
-
-# Diff as JSON with pagination
-patchlens diff old.exe new.exe --format json --min-score 0.8 --limit 50 --offset 0
-
-# Check signatures against new build; auto-suggest replacements for broken ones
-patchlens sigs old.exe new.exe --signatures sigs.toml --suggest --sarif broken.sarif
-
-# Explain a specific function change (hex address or name)
-patchlens explain old.exe new.exe --function 0x140001000 --limit 200
-
-# Export offsets for modders (C header, Cheat Engine .CT, JSON, SARIF)
-patchlens export old.exe new.exe --signatures sigs.toml --format header --out offsets.h
+```sh
+cargo run --bin make_fixtures
 ```
 
-### Exit Codes
-| Code | Meaning |
-|------|---------|
-| `0` | Success, no broken signatures |
-| `1` | Broken signatures found (CI-friendly) |
-| `2` | Usage / I/O error |
+Then compare them with the CLI:
 
----
+```sh
+patchlens diff tests/fixtures/old.exe tests/fixtures/new.exe --format text
+patchlens sigs tests/fixtures/old.exe tests/fixtures/new.exe \
+  --signatures tests/fixtures/signatures.toml --suggest
+patchlens explain tests/fixtures/old.exe tests/fixtures/new.exe \
+  --function 0x140001000
+patchlens export tests/fixtures/old.exe tests/fixtures/new.exe \
+  --signatures tests/fixtures/signatures.toml --format header --output offsets.h
+```
 
-## 📝 Signature Format (TOML)
+`diff` defaults to a minimum match score of `0.75`, a result limit of `100`, and offset `0`. Use `--format json` or `--format sarif` for structured output. `explain` defaults to 200 lines. `export` writes to stdout unless `--output` is supplied.
+
+## CLI commands
+
+| Command | Purpose |
+| --- | --- |
+| `patchlens diff OLD NEW` | Compare two builds. Formats: `text`, `json`, `sarif`; supports `--min-score`, `--limit`, and `--offset`. |
+| `patchlens sigs OLD NEW --signatures FILE` | Check a TOML signature set; `--suggest` adds replacement suggestions and `--sarif FILE` writes a SARIF report. |
+| `patchlens explain OLD NEW --function ADDR\|NAME` | Explain one function's change by hexadecimal address or function name; supports `--limit` and `--offset`. |
+| `patchlens export OLD NEW --signatures FILE` | Export offsets as `header`, `ct`, `json`, or `sarif`; use `--output FILE` to write a file. |
+
+Exit codes are `0` for success, `1` when the signature check finds a broken signature, and `2` for usage or I/O errors.
+
+## Signature files
+
+A signature file is TOML with a `signatures` array. Use either an AOB pattern or an exported function name:
 
 ```toml
 [[signatures]]
@@ -107,27 +100,33 @@ expected_offset = 0x3A20
 description = "Player health getter"
 
 [[signatures]]
-name = "player_health_get_v2"
-kind = "Aob"
-pattern = "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 ?? 8B 40 10"
-expected_offset = 0x3A20
-description = "Wildcard version for migration"
+name = "update_player"
+kind = "ExportName"
+function_name = "UpdatePlayer"
 ```
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `name` | ✅ | Unique identifier |
-| `kind` | ✅ | `Aob` or `ExportName` |
-| `pattern` | For `Aob` | Wildcard pattern (`??` for wildcards) |
-| `function_name` | For `ExportName` | Exact export name |
-| `expected_offset` | Optional | Expected RVA in old build |
-| `description` | Optional | Human-readable description |
+| Field | Required | Notes |
+| --- | --- | --- |
+| `name` | Yes | Unique signature identifier. |
+| `kind` | Yes | `Aob` or `ExportName`. |
+| `pattern` | For `Aob` | Space-separated bytes; `??` is a wildcard. |
+| `function_name` | For `ExportName` | Exact exported function name. |
+| `expected_offset` | No | Expected RVA in the old build; a different single match is `moved`. |
+| `description` | No | Human-readable description. |
 
----
+## MCP server
 
-## 🔌 MCP Integration (Claude Desktop)
+Start the server directly after building or installing it:
 
-Add to `claude_desktop_config.json`:
+```sh
+patchlens-mcp
+```
+
+The server uses the `rmcp` stdio transport. It does not expose an HTTP, SSE, or network listener. Input paths are local filesystem paths visible to the process. Signature sets can be supplied inline as TOML or through `signatures_path`, depending on the tool.
+
+### Claude Desktop
+
+Add the following to `claude_desktop_config.json`. If the binary is not on `PATH`, replace `patchlens-mcp` with its absolute path.
 
 ```json
 {
@@ -141,11 +140,11 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
-> **Windows:** If installed via cargo, `patchlens-mcp` should be on PATH. Otherwise use full path: `C:\\path\\to\\patchlens-mcp.exe`.
+On Windows, an absolute path uses escaped backslashes, for example `C:\\Tools\\patchlens-mcp.exe`.
 
-### OpenCode Integration
+### OpenCode
 
-Add to `opencode.json`:
+Add the local MCP server to `opencode.json`:
 
 ```json
 {
@@ -159,216 +158,85 @@ Add to `opencode.json`:
 }
 ```
 
----
+### Available MCP tools
 
-## 🛠 Available MCP Tools
+All tools return structured text/JSON results. `old_path` and `new_path` are required local paths to PE64 binaries.
 
-| Tool | Description | Example |
-|------|-------------|---------|
-| `diff_builds` | Diff two PE64 builds; pagination default 50 / max 500 | `{"old_path": "old.exe", "new_path": "new.exe", "min_score": 0.8}` |
-| `check_signatures` | Verify signatures; `suggest: true` auto-migrates broken ones | `{"old_path": "old.exe", "new_path": "new.exe", "signatures": [...], "suggest": true}` |
-| `explain_change` | Explain a function's disassembly diff | `{"old_path": "old.exe", "new_path": "new.exe", "function": "0x140001000"}` |
-| `export_offsets` | Export offsets as header / .CT / JSON / SARIF | `{"old_path": "old.exe", "new_path": "new.exe", "format": "header"}` |
-| `ci_report` | Generate CI report (SARIF 2.1.0 or JSON) | `{"old_path": "old.exe", "new_path": "new.exe", "format": "sarif"}` |
+| Tool | Inputs and behavior |
+| --- | --- |
+| `diff_builds` | Compares functions. Optional `min_score` defaults to `0.75`; `limit` defaults to `50` and is capped at `500`; `offset` defaults to `0`. |
+| `check_signatures` | Checks a TOML signature set supplied through `signatures` or `signatures_path`. Set `suggest: true` to suggest replacements for broken signatures. |
+| `explain_change` | Explains one function selected by a `0x` address, function name, or export name. `limit` defaults to `200`, is capped at `500`, and `offset` defaults to `0`. |
+| `ci_report` | Generates `sarif` (the default) or `json`. A signature set may be supplied inline or by path. |
+| `export_offsets` | Exports `header` (the default), `ct`, `json`, or `sarif`; a signature set may be supplied inline or by path. |
 
----
+The server keeps an in-process analysis cache keyed by file path, size, and modification time. The cache is not a persistent database and is not shared between processes.
 
-## 📖 Example Workflow
+## Security and limitations
 
-> **Goal:** "My AOB signature broke after the game updated. Find the new function address and generate a replacement signature."
+Patchlens is intended for binaries you own or are authorized to analyze, including single-player modding and security research. It is not an anti-cheat or DRM-bypass tool.
 
-```bash
-# 1. Diff the two builds
-patchlens diff game_v1.exe game_v2.exe --format json --out diff.json
+- **Static only:** the target binaries are parsed and disassembled; they are never executed.
+- **Read-only inputs:** the core opens files read-only and uses a read-only memory map. Output files are written only when you explicitly request them through CLI options or redirect output.
+- **No application network access:** the CLI and MCP server operate on the local paths you provide and do not upload binaries or open a network listener. An MCP host may still have its own permissions and network behavior.
+- **Format scope:** only PE32+ / x64 is supported; PE32 / x86 and other binary formats are rejected.
+- **Resource use:** analysis time and memory depend on binary size and function count. Matching can be conservative, and a signature may be `ambiguous` when multiple matches exist. A suggestion is a candidate to review, not a guarantee of correctness.
+- **Path permissions:** the process must be able to read the input files and write any requested output path.
 
-# 2. Check which signatures broke
-patchlens sigs game_v1.exe game_v2.exe --signatures sigs.toml --suggest --sarif report.sarif
+Only use Patchlens where permitted by the software license, EULA, and applicable law.
 
-# 3. Inspect the changed function in detail
-patchlens explain game_v1.exe game_v2.exe --function sub_140003A20 --limit 200
+## Testing and development
 
-# 4. Export the new offset for your mod
-patchlens export game_v1.exe game_v2.exe --signatures sigs.toml --format header --out offsets.h
-```
-
----
-
-## 🔄 CI Integration (GitHub Actions)
-
-```yaml
-- name: Check signatures
-  run: |
-    patchlens sigs old.exe new.exe --signatures sigs.toml --sarif report.sarif
-    exit_code=$?
-    if [ $exit_code -eq 1 ]; then
-      echo "::warning::Broken signatures detected"
-    fi
-
-- name: Upload SARIF
-  uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: report.sarif
-```
-
-The SARIF report includes:
-- `function-modified` (warning)
-- `function-removed` (error)
-- `function-added` (note)
-- `signature-broken` (error)
-
----
-
-## 📊 Output Formats
-
-| Format | Use Case |
-|--------|----------|
-| **SARIF 2.1.0** | GitHub Actions, VS Code, static analysis tools |
-| **JSON** | Programmatic consumption, custom tooling |
-| **C Header** | Mod SDKs, `#define FUNC_HEALTH_GET 0x140003A20` |
-| **Cheat Engine .CT** | Modders, trainer authors |
-
----
-
-## 🖥 Platform Support
-
-| Platform | PE64 (x64) | CLI | MCP | Notes |
-|----------|------------|-----|-----|-------|
-| Linux    | ✅ Full    | ✅  | ✅  | Tested in CI |
-| Windows  | ✅ Full    | ✅  | ✅  | Tested in CI (windows-latest) |
-| macOS    | ✅ Full    | ✅  | ✅  | Rust toolchain required |
-
-Patchlens analyzes **PE32+ (x64)** files on any platform. PE32 (x86) is intentionally rejected with an actionable error: `"Dosya PE değil. Desteklenen: PE x64"`.
-
----
-
-## 📈 Benchmarks
-
-Measured with `cargo bench -p patchlens-core` on the synthetic fixture (~1 KB, 2 functions):
-
-| Operation | Time |
-|-----------|------|
-| Analyze (load + PE parse + extract) | ~457 µs per file |
-| Diff (staged, 2 functions) | ~2.05 µs |
-| Signature check (default set) | ~767 ns |
-| Suggestion generation (1 broken sig) | see `cargo bench` output |
-
-*Measured on fixtures only; real-world numbers coming.*
-
-### Real-world measurement (jq, Windows x64)
-
-Compared `jq 1.6` (`jq-win64.exe`, 3.4 MB) against `jq 1.7.1`
-(`jq-windows-amd64.exe`, 0.94 MB) with `patchlens diff ... --format json`:
-
-| Metric | Value |
-|--------|-------|
-| Old functions | 1023 |
-| New functions | 1327 |
-| Unchanged | 0 |
-| Modified | 1 |
-| Removed | 1022 |
-| Added | 1326 |
-| Wall-clock time (debug build) | 5 min 21 s |
-
-The two releases share almost no matching functions, which is expected for
-a major version jump (different compiler/optimisation settings). This is a
-stress test of the parser and differ, not a like-for-like rebuild.
-
----
-
-## 🎬 Demo
-
-<!-- GIF goes here -->
-
-See `docs/demo-script.md` for a step-by-step walkthrough: a signature breaks, `--suggest` finds the new one, and verification passes.
-
----
-
-## 🛡 Safety & Ethics
-
-This tool is designed for **single-player modding, security research, and owned binaries only**. The following principles are enforced by design:
-
-- **Static analysis only** — Binaries are **never executed**.
-- **Read-only access** — Files are opened read-only via `mmap`; originals are never modified.
-- **No network access** — The CLI and MCP server only read the paths you pass; nothing is uploaded.
-- **Memory-safe parsing** — Bounds-checked PE parsing, no `unwrap()` in library code paths; fuzz-style random-byte tests run in normal `cargo test`.
-- **No anti-cheat/DRM bypass** — Designed for single-player modding, security research, and owned binaries only.
-
-> **Legal:** Only use on binaries you own or have explicit permission to analyze. Check your local laws and the software's EULA.
-
----
-
-## 🔍 Fuzzing
-
-Fuzz the PE parser with cargo-fuzz (nightly toolchain):
+Run the same checks used by CI from the repository root:
 
 ```sh
-cargo +nightly fuzz run fuzz_pe_parse
-```
-
-The fuzz target lives in `fuzz/fuzz_targets/fuzz_pe_parse.rs` and feeds arbitrary bytes to `Binary::from_bytes`. CI does not run it; run it locally.
-
-## 🧪 Testing
-
-Run the full suite:
-
-```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --workspace --all-targets
+cargo run --bin make_fixtures
 cargo test --workspace --all-targets
 ```
 
-Real-binary smoke test (ignored by default). Set `PATCHLENS_OLD` and `PATCHLENS_NEW` to two real PE64 executables:
+Compile benchmarks without running them:
+
+```sh
+cargo bench --workspace --no-run
+```
+
+For a real-binary integration smoke test (ignored by default), provide two PE64 executables:
 
 ```sh
 PATCHLENS_OLD=/path/to/old.exe PATCHLENS_NEW=/path/to/new.exe \
   cargo test --package patchlens-core --test integration_test real_pe_diff -- --ignored
 ```
 
----
+Run the PE parser fuzz target with the nightly toolchain and `cargo-fuzz`:
 
-## 🏗 Architecture
-
-```
-patchlens/
-├── crates/
-│   ├── patchlens-core/     # Binary loading, function extraction, diffing, signatures, reports, cache
-│   ├── patchlens-cli/      # CLI entry point (clap): diff / sigs / explain / export
-│   ├── patchlens-mcp/      # MCP server (rmcp, stdio): 5 tools
-├── tools/make_fixtures/    # Synthetic PE64 fixture generator (lib + bin)
-├── .github/workflows/ci.yml # CI: fmt --check, clippy -D warnings, build, test (ubuntu + windows + macos)
-└── README.md
+```sh
+cargo +nightly fuzz run fuzz_pe_parse
 ```
 
----
+The fuzz target is in `fuzz/fuzz_targets/fuzz_pe_parse.rs`; CI does not run it. The fixture generator writes `tests/fixtures/old.exe`, `tests/fixtures/new.exe`, and `tests/fixtures/signatures.toml`.
 
-## 📚 Related Projects
+## Project layout
 
-| Project | Description |
-|---------|-------------|
-| **forge-mcp** | Game modding toolkit (hex, PE, APK, Unity, Unreal, tables) |
-| **emu-mcp** | Isolated function emulation with Unicorn |
-| **crash-mcp** | Crash dump analysis (ELF core + Windows minidump) |
-| **henry-mcp** | Static compatibility analysis (EXE/DLL/APK/Kotlin) |
+```text
+crates/patchlens-core/   Binary loading, PE parsing, function extraction, diffing,
+                         signatures, reports, and cache
+crates/patchlens-cli/    `patchlens` CLI
+crates/patchlens-mcp/    `patchlens-mcp` stdio MCP server
+tools/make_fixtures/     Synthetic PE64 fixture generator
+fuzz/                   cargo-fuzz targets
+tests/                  Fixtures and integration tests
+```
 
----
+## License
 
-## 📄 License
+MIT. See [LICENSE](LICENSE).
 
-MIT — see [LICENSE](LICENSE). Free for personal and commercial use.
+## Links
 
----
-
-## 🤝 Contributing
-
-1. Fork the repo
-2. Create a feature branch
-3. Add tests for new functionality
-4. Ensure `cargo test`, `cargo fmt --check`, `cargo clippy -- -D warnings` pass
-5. Open a PR
-
----
-
-## 🔗 Links
-
-- **Repository**: https://github.com/RivaExits0/patchlens
-- **Issues**: https://github.com/RivaExits0/patchlens/issues
-- **MCP Spec**: https://modelcontextprotocol.io/
-- **SARIF Spec**: https://docs.oasis-open.org/sarif/sarif/v2.1.0/
+- [Repository](https://github.com/RivaExits0/patchlens)
+- [Issues](https://github.com/RivaExits0/patchlens/issues)
+- [MCP specification](https://modelcontextprotocol.io/)
+- [SARIF 2.1.0 specification](https://docs.oasis-open.org/sarif/sarif/v2.1.0/)
