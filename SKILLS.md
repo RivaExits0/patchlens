@@ -1,92 +1,92 @@
-# patchlens için AI kullanım kılavuzu
+# AI Usage Guide for patchlens
 
-Bu dosya, `patchlens` kullanan bir yapay zekânın PE32+ / x64 binary karşılaştırmasını nasıl yapacağını, signature workflow’unu, MCP araçlarını, format sınırlarını ve güvenli raporlama kurallarını tanımlar.
+This file explains how an AI agent should use `patchlens` for PE x64 comparison, signature workflows, MCP tools, format boundaries, and safe reporting.
 
-## 1. Temel görev tanımı
+## 1. Mission
 
-`patchlens`, sahibinin veya kullanıcının analiz etmeye yetkili olduğu iki Windows PE x64 build’i statik olarak karşılaştırır. Function diff, AOB/export signature check, broken signature suggestion, explain, SARIF/JSON export ve MCP server araçları sağlar.
+`patchlens` statically compares two authorized Windows PE32+ / x64 builds. It provides function diffs, AOB/export signature checks, broken-signature suggestions, explanations, SARIF/JSON reports, offset exports, and MCP server tools.
 
-Patchlens yalnızca PE32+ / x64 destekler. APK, ZIP, ELF, Mach-O, PE32/x86 veya DEX kabul edilmez. Dosyayı çalıştırmaz, patch uygulamaz ve input binary’yi değiştirmez.
+Patchlens supports only PE32+ / x64. APK, ZIP, ELF, Mach-O, DEX, PE32/x86, and other formats must be rejected. It does not execute or modify input binaries.
 
-## 2. İlk karar
+## 2. First decision
 
-- İki PE x64 build karşılaştırılacaksa `patchlens` kullan.
-- Tek APK metadata, SDK, permissions veya native ABI için `henry-mcp` kullan.
-- APK unpack/repack/smali/resource işi için `forge-mcp` kullan.
-- ELF/PE/Mach-O içinde tek fonksiyon emülasyonu için `emu-mcp`; core/minidump için `crash-mcp` kullan.
+- Use `patchlens` for two PE x64 builds.
+- Use Henry for one APK’s package, SDK, permissions, or native ABI metadata.
+- Use Forge for APK unpacking/repacking, smali, resources, or authorized mutation.
+- Use emu-mcp for one function inside ELF/PE/Mach-O and crash-mcp for cores/minidumps.
 
-Gerçek APK’yı `diff`, `sigs`, `explain` veya `export` içine PE binary gibi verme. `Not a PE file` hatası beklenen güvenli reddetmedir.
+Do not give a real APK to `diff`, `sigs`, `explain`, or `export` as if it were a PE binary. A `Not a PE file` error is the expected safe rejection.
 
-## 3. Standard binary diff akışı
+## 3. Standard diff workflow
 
-1. OLD ve NEW dosyalarının kullanıcıya ait/analize yetkili olduğunu doğrula.
-2. SHA-256, size, architecture ve PE formatını kaydet.
-3. Önce `patchlens diff OLD NEW --format json` çalıştır.
-4. Summary, function count, changed/unchanged/ambiguous eşleşmeleri kontrol et.
-5. Pagination gerekiyorsa `--limit` ve `--offset` kullan.
-6. Belirli function için `explain OLD NEW --function 0xADDR` veya export/function name kullan.
-7. Signature kontrolü gerekiyorsa `sigs OLD NEW --signatures FILE --format json` çağır.
-8. `--suggest` yalnızca kırık signature’lar için aday öneri üretir; öneriyi otomatik olarak doğru patch sayma.
-9. CI entegrasyonu için `ci_report` veya CLI SARIF çıktısı üret.
-10. Offset export’larını `export` ile çıkar; kullanıcı istemedikçe binary’ye yazma.
+1. Confirm authorization to analyze OLD and NEW.
+2. Record SHA-256, size, architecture, and PE format.
+3. Run `patchlens diff OLD NEW --format json` first.
+4. Review function counts and changed/unchanged/ambiguous matches.
+5. Use `--limit` and `--offset` for pagination.
+6. Explain a specific function with `explain OLD NEW --function 0xADDR` or a verified name.
+7. Check signatures with `sigs OLD NEW --signatures FILE --format json`.
+8. Use `--suggest` only to generate candidates for broken signatures; never treat a suggestion as an automatic patch.
+9. Generate SARIF/JSON for CI with the appropriate report command.
+10. Export offsets only when requested; never write them into a binary automatically.
 
-## 4. CLI komutları
+## 4. CLI commands
 
 ### `diff OLD NEW`
 
-İki PE x64 binary’nin function-level farklarını çıkarır. `min-score` eşleşme eşiğidir; düşük eşik false match riskini artırır. Score’u kesin function identity olarak yorumlama.
+Produces function-level differences. `min-score` is a matching threshold; lowering it increases false-match risk. A score is not proof of function identity.
 
 ### `sigs OLD NEW --signatures FILE`
 
-TOML signature setini iki build üzerinde kontrol eder. `Aob` pattern’leri wildcard içerebilir; `ExportName` exact export adı kullanır. Bir signature `moved`, `broken` veya `ambiguous` olduğunda yeni adresi otomatik olarak güvenilir kabul etme.
+Checks a TOML signature set against both builds. `Aob` patterns use space-separated bytes and `??` wildcards. `ExportName` uses an exact export name. A `moved`, `broken`, or `ambiguous` result is not an automatically correct replacement.
 
 ### `explain OLD NEW --function ADDR|NAME`
 
-Belirli function change’ini instruction diff ile açıklar. Address’in OLD build’e ait olduğunu ve NEW’de eşleşmenin bulunduğunu doğrula.
+Explains an instruction-level change. Verify that an address belongs to the OLD build and that the NEW match is real.
 
 ### `export OLD NEW --signatures FILE`
 
-Offset’leri header, CT, JSON veya SARIF olarak dışa aktarır. Export edilen offset target build, image base ve RVA bağlamıyla raporlanmalıdır.
+Exports offsets as header, CT, JSON, or SARIF. Always report target build, image base, and RVA context with exported offsets.
 
-### MCP server araçları
+### MCP tools
 
-- `diff_builds`: function comparison, `min_score`, `limit`, `offset`.
-- `check_signatures`: inline/path signature set, optional `suggest`.
-- `explain_change`: address, function name veya export name.
-- `ci_report`: SARIF veya JSON.
-- `export_offsets`: header/CT/JSON/SARIF.
+- `diff_builds`: function comparison with `min_score`, `limit`, and `offset`.
+- `check_signatures`: inline/path signature set with optional `suggest`.
+- `explain_change`: address, function name, or export name.
+- `ci_report`: SARIF or JSON.
+- `export_offsets`: header, CT, JSON, or SARIF.
 
-MCP çağrılarında önce input formatını ve path erişimini doğrula. JSON çıktısını parse et; stdout’a log karışıyorsa server transport hatası olarak ele al.
+Validate paths and formats before MCP calls. Parse JSON output and treat mixed logs/stdout as a transport error.
 
-## 5. Signature dosyası kuralları
+## 5. Signature rules
 
-Her signature benzersiz `name` taşımalıdır. `kind` `Aob` veya `ExportName` olmalıdır. AOB pattern space-separated byte ve `??` wildcard kullanır. `expected_offset` eski build’deki RVA beklentisidir; farklı tek eşleşme otomatik olarak doğru replacement anlamına gelmez. `description` analiz sahibinin niyetini açıklamalıdır.
+Every signature needs a unique `name`. `kind` must be `Aob` or `ExportName`. AOB patterns are space-separated bytes with `??` wildcards. `expected_offset` is the expected RVA in the old build; a different single match does not automatically prove correctness. `description` should explain the analyst’s intent.
 
-Signature önerisi üretirken function similarity, unique match ve instruction boundary kanıtlarını birlikte kontrol et. Ambiguous eşleşmede kullanıcı onayı olmadan signature dosyasını değiştirme.
+When suggesting a signature, review function similarity, unique matching, and instruction boundaries together. Do not modify a signature file without user approval when the match is ambiguous.
 
-## 6. Gerçek APK davranışı
+## 6. Real APK behavior
 
-APK ZIP olduğu için ilk magic `PK\\x03\\x04` olur; PE parser bunu `Not a PE file` ile reddetmelidir. Bu sonucu bug diye düzeltmeye çalışma. Kullanıcı APK incelemesi istiyorsa Henry/Forge’ye yönlendir. Patchlens’e APK desteği eklemek ayrı ve kapsam değiştirici bir feature’dır; mevcut skill bunu varsaymaz.
+An APK begins with ZIP magic (`PK\\x03\\x04`), so the PE parser should reject it with `Not a PE file`. Do not “fix” this by adding APK support implicitly. Route APK work to Henry or Forge. Adding APK support to patchlens is a separate scope-changing feature.
 
-## 7. Güvenlik ve etik
+## 7. Security and ethics
 
-- Yalnızca yetkili PE build’leri analiz et.
-- Anti-cheat bypass, DRM removal, lisans atlatma veya online oyunda hile için patch/offset/Frida planı verme.
-- Patchlens read-only analiz aracıdır; binary’yi otomatik değiştirme.
-- Export edilen offset ve signature’ları canlı uygulamaya doğrudan uygulanabilir garanti gibi sunma.
-- Kullanıcı binary veya signature dosyasını public servise göndermeden hassasiyetini kontrol et.
+- Analyze only authorized PE builds.
+- Do not provide anti-cheat bypass, DRM removal, license circumvention, or online-game cheating instructions.
+- Keep patchlens read-only; do not automatically modify binaries.
+- Do not present exported offsets or signatures as guaranteed live-app patches.
+- Check sensitivity before sending binaries or signatures to any public service.
 
-## 8. Hata giderme
+## 8. Troubleshooting
 
-- **Not a PE file:** Dosya APK/ELF/Mach-O/bozuk olabilir; uygun MCP’ye geç.
-- **PE32/x86:** Repo kapsamı PE x64’tür; architecture uyumlu build iste.
-- **Malformed DOS/PE header:** Dosya bozuk, encrypted/packed veya yanlış dosya olabilir; formatı doğrula.
-- **No function matches:** symbols/exports yok, build optimize edilmiş veya threshold yanlış olabilir; bunu “unchanged” sayma.
-- **Ambiguous signature:** `--suggest` aday üretebilir; kullanıcı onayı olmadan uygulama yapma.
+- **Not a PE file:** the input may be APK/ELF/Mach-O/corrupt; route it to the correct MCP.
+- **PE32/x86:** the repository supports PE x64; request a compatible build.
+- **Malformed DOS/PE header:** the file may be corrupt, packed, encrypted, or the wrong input.
+- **No function matches:** symbols/exports may be absent, optimization may be aggressive, or the threshold may be wrong; do not call it unchanged.
+- **Ambiguous signature:** `--suggest` may produce candidates; do not apply anything without approval.
 
-## 9. Test ve kalite kontrol
+## 9. Tests and quality checks
 
-Rust değişikliğinden sonra:
+After Rust changes, run:
 
 ```bash
 cargo fmt --all -- --check
@@ -94,8 +94,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-PE parser değişikliğinde malformed header, non-PE, random bytes, x86 rejection, signature ambiguity ve pagination testlerini çalıştır. Gerçek binary smoke testi için iki yetkili PE64 dosyası gerekir; APK bu testin yerine geçmez.
+For parser changes, run malformed-header, non-PE, random-bytes, x86-rejection, signature-ambiguity, and pagination tests. A real-binary smoke test requires two authorized PE64 files; an APK is not a substitute.
 
-## 10. Rapor standardı
+## 10. Report standard
 
-Rapor; OLD/NEW hash, PE architecture, function match summary, score/threshold, signature status, ambiguous/broken count, explain evidence, exported format ve limitations içermelidir. “Önerilen signature” ile “doğrulanmış signature” ayrımını açık yaz. APK testinde yalnızca kontrollü format rejection sonucu raporla.
+Include OLD/NEW hashes, PE architecture, function-match summary, score/threshold, signature status, ambiguous/broken counts, explanation evidence, exported format, and limitations. Clearly distinguish a suggested signature from a verified signature. For an APK test, report only the controlled format-rejection result.
