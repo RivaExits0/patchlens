@@ -461,17 +461,6 @@ fn file_offset_or_zero(offset: Option<usize>) -> u64 {
     offset.unwrap_or_default() as u64
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn export_name_file_offset_falls_back_to_zero_when_unmapped() {
-        assert_eq!(file_offset_or_zero(None), 0);
-        assert_eq!(file_offset_or_zero(Some(0x1234)), 0x1234);
-    }
-}
-
 impl Default for SignatureEngine {
     fn default() -> Self {
         Self::new()
@@ -620,4 +609,15 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_name_file_offset_falls_back_to_zero_when_unmapped() {
+        assert_eq!(file_offset_or_zero(None), 0);
+        assert_eq!(file_offset_or_zero(Some(0x1234)), 0x1234);
+    }
 }
