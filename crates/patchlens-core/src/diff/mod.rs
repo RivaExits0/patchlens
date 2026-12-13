@@ -35,8 +35,21 @@ impl Default for DiffConfig {
 impl DiffConfig {
     /// Minimum benzerlik skorunu ayarlar (0.0 - 1.0 aralığına kırpılır).
     pub fn with_min_score(mut self, score: f64) -> Self {
-        self.min_score = score.clamp(0.0, 1.0);
+        self.min_score = if score.is_finite() && (0.0..=1.0).contains(&score) {
+            score
+        } else {
+            Self::default().min_score
+        };
         self
+    }
+
+    /// Minimum skorun geçerli ve sonlu olduğunu doğrular.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.min_score.is_finite() && (0.0..=1.0).contains(&self.min_score) {
+            Ok(())
+        } else {
+            Err("min_score must be finite and between 0.0 and 1.0")
+        }
     }
 
     /// Sayfalama parametrelerini ayarlar.
@@ -146,6 +159,13 @@ impl MatchKind {
 
 /// İki binary'yi karşılaştırır ve diff sonucu üretir.
 pub fn diff_binaries(old: &Binary, new: &Binary, config: DiffConfig) -> DiffResult {
+    // DiffConfig is public and can be built without the builder. Never allow an
+    // invalid threshold (especially NaN) to silently suppress every match.
+    let min_score = if config.validate().is_ok() {
+        config.min_score
+    } else {
+        DiffConfig::default().min_score
+    };
     let old_functions = old.functions();
     let new_functions = new.functions();
 
@@ -187,7 +207,7 @@ pub fn diff_binaries(old: &Binary, new: &Binary, config: DiffConfig) -> DiffResu
         &mut old_matched,
         &mut new_matched,
         &mut matches,
-        config.min_score,
+        min_score,
     );
 
     // Aşama 4: çağrı grafiği yayılımı.
@@ -204,7 +224,7 @@ pub fn diff_binaries(old: &Binary, new: &Binary, config: DiffConfig) -> DiffResu
         &mut new_matched,
         &mut matches,
         &old_to_new,
-        config.min_score,
+        min_score,
     );
 
     // Aşama 5: bulanık opcode benzerliği.
@@ -214,7 +234,7 @@ pub fn diff_binaries(old: &Binary, new: &Binary, config: DiffConfig) -> DiffResu
         &mut old_matched,
         &mut new_matched,
         &mut matches,
-        config.min_score,
+        min_score,
     );
 
     let mut result = DiffResult {
@@ -748,5 +768,35 @@ impl DiffResult {
     /// Sayfalama öncesi toplam eşleşme sayısı.
     pub fn total_matches(&self) -> usize {
         self.totals.total()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn min_score_rejects_non_finite_and_out_of_range_values() {
+        for score in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.1, 1.1] {
+            assert!(DiffConfig {
+                min_score: score,
+                ..DiffConfig::default()
+            }
+            .validate()
+            .is_err());
+            assert_eq!(DiffConfig::default().with_min_score(score).min_score, 0.6);
+        }
+        assert!(DiffConfig {
+            min_score: 0.0,
+            ..DiffConfig::default()
+        }
+        .validate()
+        .is_ok());
+        assert!(DiffConfig {
+            min_score: 1.0,
+            ..DiffConfig::default()
+        }
+        .validate()
+        .is_ok());
     }
 }

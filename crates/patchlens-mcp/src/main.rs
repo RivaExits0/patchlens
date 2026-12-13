@@ -207,6 +207,15 @@ fn default_header() -> String {
     "header".to_string()
 }
 
+fn validate_min_score(score: f64) -> Result<(), Error> {
+    DiffConfig {
+        min_score: score,
+        ..DiffConfig::default()
+    }
+    .validate()
+    .map_err(|message| Error::invalid_params(message, None))
+}
+
 fn parse_export_format(value: &str) -> Result<ExportFormat, Error> {
     match value.to_lowercase().as_str() {
         "sarif" => Ok(ExportFormat::Sarif),
@@ -260,6 +269,8 @@ impl ServerState {
         description = "İki PE64 binary build'ini karşılaştırır ve değişen/eklenen/kaldırılan fonksiyonları raporlar. Sayfalama varsayılan 50, maksimum 500."
     )]
     async fn diff_builds(&self, Parameters(params): Parameters<DiffBuildsParams>) -> ToolResult {
+        let min_score = params.min_score.unwrap_or(0.75);
+        validate_min_score(min_score)?;
         let old = self.load_binary(Path::new(&params.old_path)).await?;
         let new = self.load_binary(Path::new(&params.new_path)).await?;
 
@@ -269,7 +280,7 @@ impl ServerState {
             ServerState::clamp_limit(params.limit)
         };
         let config = DiffConfig::default()
-            .with_min_score(params.min_score.unwrap_or(0.75))
+            .with_min_score(min_score)
             .with_pagination(params.offset, limit);
 
         let diff = self.patchlens.diff(&old, &new, config);
@@ -429,4 +440,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
 
     service.waiting().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod min_score_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_non_finite_and_out_of_range_scores() {
+        for score in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.1, 1.1] {
+            assert!(validate_min_score(score).is_err());
+        }
+        assert!(validate_min_score(0.0).is_ok());
+        assert!(validate_min_score(1.0).is_ok());
+    }
 }

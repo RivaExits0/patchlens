@@ -261,7 +261,7 @@ impl SignatureEngine {
         let function = binary.function_by_va(va);
         vec![SignatureMatch {
             offset: va.saturating_sub(binary.info().image_base),
-            file_offset: binary.va_to_file_offset(va).unwrap_or(0) as u64,
+            file_offset: file_offset_or_zero(binary.va_to_file_offset(va)),
             function_address: function.map(|f| f.address),
             function_name: Some(name.to_string()),
             context: function
@@ -454,6 +454,21 @@ impl SignatureEngine {
                 binary.function_by_va(va)
             }
         }
+    }
+}
+
+fn file_offset_or_zero(offset: Option<usize>) -> u64 {
+    offset.unwrap_or_default() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_name_file_offset_falls_back_to_zero_when_unmapped() {
+        assert_eq!(file_offset_or_zero(None), 0);
+        assert_eq!(file_offset_or_zero(Some(0x1234)), 0x1234);
     }
 }
 

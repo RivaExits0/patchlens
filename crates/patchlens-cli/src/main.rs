@@ -191,6 +191,12 @@ async fn run() -> Result<u8> {
             limit,
             offset,
         } => {
+            DiffConfig {
+                min_score,
+                ..DiffConfig::default()
+            }
+            .validate()
+            .map_err(anyhow::Error::msg)?;
             info!("Eski binary yükleniyor: {}", old.display());
             let old_bin = patchlens.analyze_binary(&old).await?;
             info!("Yeni binary yükleniyor: {}", new.display());
@@ -320,6 +326,35 @@ async fn run() -> Result<u8> {
             }
             Ok(0)
         }
+    }
+}
+
+#[cfg(test)]
+mod min_score_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_non_finite_and_out_of_range_scores() {
+        for score in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.1, 1.1] {
+            assert!(DiffConfig {
+                min_score: score,
+                ..DiffConfig::default()
+            }
+            .validate()
+            .is_err());
+        }
+        assert!(DiffConfig {
+            min_score: 0.0,
+            ..DiffConfig::default()
+        }
+        .validate()
+        .is_ok());
+        assert!(DiffConfig {
+            min_score: 1.0,
+            ..DiffConfig::default()
+        }
+        .validate()
+        .is_ok());
     }
 }
 
