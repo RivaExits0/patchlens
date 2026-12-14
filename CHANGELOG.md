@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Improved function matching accuracy in the diff engine.
+
+### Fixed
+- Use the last `ret` instead of the first to avoid early-return truncation
+  when matching functions.
+- Keep suggested signature output valid JSON.
+- Scan all-wildcard AOB patterns.
+- Validate diff scores and serialize releases.
+- Keep signature tests before "no items" cases.
+
+### Changed
+- Documentation and AI skill guide updates.
+
+## [0.1.1] - 2026-11-30
+
+### Added
+- macOS CI coverage, cargo-fuzz target, and real-PE smoke test.
+- Real-world `jq` diff measurement documentation.
+
+### Changed
+- README and error-handling polish; removed the separate report crate.
+
+### Fixed
+- Release packaging: ship both CLI and MCP binaries with executable
+  permissions.
+
 ## [0.1.0] - 2026-11-15
 
 ### Added
@@ -31,4 +60,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Path traversal protection
 - No anti-cheat/DRM bypass features
 
+[Unreleased]: https://github.com/RivaExits0/patchlens/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/RivaExits0/patchlens/releases/tag/v0.1.1
 [0.1.0]: https://github.com/RivaExits0/patchlens/releases/tag/v0.1.0
